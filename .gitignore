@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Secrets & local config
+.env
+
+# Runtime data (CSV "database")
+data/
+
+# OS junk
+.DS_Store
+._*
+
+# Tooling
+.agent-tmp/
