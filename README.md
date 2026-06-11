@@ -1,21 +1,48 @@
-# Ethos — a style-taste engine that learns what you love 👗🧠
+<div align="center">
 
-Ethos is a small, opinionated recommendation API for **fashion style discovery**. Show a
-person 30 outfit images, let them tap *like* or *dislike*, and Ethos quietly builds a
-profile of their taste — which styles they gravitate toward, how strongly, and how that
-preference drifts over time. Think of it as a *swipe-to-vibe* engine for wardrobes.
+# Ethos 👗🧠
+
+### A style-taste engine that learns what you love — one swipe at a time.
+
+Show a person 30 outfit images, let them tap *like* or *dislike*, and Ethos quietly builds
+a profile of their taste: which styles they gravitate toward, how strongly, and how that
+preference drifts over time. A *swipe-to-vibe* recommendation API for wardrobes.
+
+[![Python](https://img.shields.io/badge/python-3.11+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Flask](https://img.shields.io/badge/Flask-3.0-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
+[![boto3](https://img.shields.io/badge/AWS-boto3-FF9900?logo=amazonaws&logoColor=white)](https://boto3.amazonaws.com/)
+[![pandas](https://img.shields.io/badge/pandas-2.0-150458?logo=pandas&logoColor=white)](https://pandas.pydata.org/)
+[![API](https://img.shields.io/badge/interface-JSON%20API-4c9a2a)](#take-it-for-a-spin-)
+[![License](https://img.shields.io/badge/license-personal%20%2F%20educational-blue)](#license)
+
+![Ethos demo — the taste profile sharpening across iterations](assets/demo.gif)
+
+<sub>The animation above is a placeholder. Drop a real screen capture at <code>assets/demo.gif</code> to replace it.</sub>
+
+</div>
+
+---
+
+## Table of contents
+
+- [Why Ethos is a little different](#why-ethos-is-a-little-different)
+- [Feature highlights](#feature-highlights)
+- [How a session flows](#how-a-session-flows)
+- [Architecture](#architecture)
+- [Get it running (from zero)](#get-it-running-from-zero-)
+- [Take it for a spin](#take-it-for-a-spin-)
+- [Configuration cheatsheet](#configuration-cheatsheet)
+- [Notes & honest caveats](#notes--honest-caveats)
+- [License](#license)
+
+---
+
+## Why Ethos is a little different
 
 It is a pure JSON backend (Flask): no frontend baked in, so you can wire it up to a web
 app, a mobile client, or another AI agent. Images live in S3, an optional OpenAI pass can
 tag and background-remove uploads, and the whole taste model runs on a lightweight,
 explainable scoring algorithm — no black boxes, no GPU required.
-
-> **Live demo — deploying soon.** Ethos is a backend service (not a static site), so the
-> demo will be an API endpoint rather than a page you click. Watch this space.
-
----
-
-## Why Ethos is a little different
 
 Most recommenders just memorize clicks. Ethos tries to be *fair to every style* while
 still homing in on your favourites:
@@ -36,6 +63,24 @@ personality of the engine is a two-line change.
 
 ---
 
+## Feature highlights
+
+- 🎯 **30-iteration taste session** — a guided like/dislike flow that converges on a
+  normalized 0–1 style profile.
+- 🧭 **Recency-aware exploration** — balances discovering niche styles against reinforcing
+  clear favourites.
+- 🔐 **Per-session AI-ID** — every preference session is issued a token that must accompany
+  each request, keeping sessions isolated.
+- ☁️ **S3-backed image catalog** — style reference images are served from an S3 bucket via
+  short-lived presigned URLs.
+- 🖼️ **Optional OpenAI tagging & background removal** — lazy-loaded endpoints for
+  classifying and cleaning up uploaded images (skip them and the core engine still runs).
+- 🗂️ **Zero-infra persistence** — sessions, selections, and profiles land in plain CSV
+  files you can open in any spreadsheet.
+- 🔌 **Framework-agnostic** — pure JSON in, pure JSON out; pair it with any frontend.
+
+---
+
 ## How a session flows
 
 ```mermaid
@@ -48,13 +93,17 @@ sequenceDiagram
     loop 30 iterations
         C->>E: GET  /iteration/{n}   (fetch next image)
         E->>S: pick style + image
-        E-->>C: image_url, style, iteration
+        E-->>C: image_url, image_id
         C->>E: POST /iteration/{n}  {feedback: like|dislike}
-        E-->>C: updated score, next image
+        E-->>C: iteration, completed
     end
     C->>E: POST /profile   (persist result)
     C->>E: GET  /profile   -> top_styles + full history
 ```
+
+---
+
+## Architecture
 
 Under the hood the code is split into small, testable pieces:
 
@@ -136,8 +185,9 @@ curl -X POST http://localhost:5020/api/preference \
 # {"ai_id": "AI_demo_user_59515a6f", "preference_id": "83bdd483-..."}
 ```
 
-From there, walk the 30 iterations (`GET`/`POST` on `/api/preference/{id}/iteration/{n}`)
-and finish with `POST /profile`. The full endpoint reference lives in
+From there, walk the 30 iterations (`GET`/`POST` on
+`/api/preference/{preference_id}/iteration/{n}`, passing the `AI-ID` header) and finish with
+`POST /api/preference/{preference_id}/profile`. The full endpoint reference lives in
 [`test.md`](./test.md), and [`test_api.py`](./test_api.py) is a ready-made walkthrough:
 
 ```bash
