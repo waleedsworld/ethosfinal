@@ -56,6 +56,12 @@ sequenceDiagram
     C->>E: GET  /profile   -> top_styles + full history
 ```
 
+Two extra read-only endpoints round out the flow: `GET /api/preference/{id}/status`
+reports progress (current iteration, percent complete, whether a profile is saved) so a
+client can resume mid-quiz without pulling another image, and `GET /api/stats` returns
+instance-wide analytics — sessions started vs. completed, completion rate, and the styles
+that most often land first across saved profiles.
+
 Under the hood the code is split into small, testable pieces:
 
 | File | Job |
