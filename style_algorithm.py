@@ -16,6 +16,24 @@ import json  # Added json import
 from dotenv import load_dotenv
 load_dotenv()
 
+# A full style-preference session walks a fixed number of feedback iterations
+# before the profile can be finalised. Defined once so the quiz flow and the
+# progress/analytics endpoints stay in agreement.
+TOTAL_ITERATIONS = 30
+
+
+def _as_bool(value):
+    """Coerce a `completed` flag to a real bool.
+
+    Round-tripping through the CSV "database" turns booleans into the strings
+    "True"/"False", so a plain truthiness check would report every reloaded
+    session as completed. Normalise both representations here.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() in ('true', '1', 'yes')
+    return bool(value)
+
+
 preferences_df = pd.DataFrame(columns=['preference_id', 'access_id', 'ai_id', 'gender', 'current_iteration', 'completed', 'algorithm'])
 selections_df = pd.DataFrame(columns=['preference_id', 'iteration', 'image', 'style', 'feedback', 'score_change', 'current_score'])
 profiles_df = pd.DataFrame(columns=['preference_id', 'top_styles', 'selection_history'])
@@ -399,6 +417,44 @@ def create_app():
 
         except Exception as e:
             return jsonify({'error': f'Failed to retrieve profile: {str(e)}'}), 400
+
+    # Lightweight progress endpoint: lets a client resume a session or render a
+    # progress bar without fetching another image (no S3 round-trip needed).
+    @app.route('/api/preference/<preference_id>/status', methods=['GET'])
+    def get_status(preference_id):
+        ai_id = request.headers.get('AI-ID')
+
+        try:
+            preference_match = preferences_df[preferences_df['preference_id'] == preference_id]
+            if preference_match.empty:
+                return jsonify({'error': 'Preference not found'}), 404
+
+            preference = preference_match.iloc[0]
+            if preference['ai_id'] != ai_id:
+                return jsonify({'error': 'Invalid AI ID'}), 401
+
+            current_iteration = int(preference['current_iteration'])
+            completed = _as_bool(preference['completed'])
+            remaining = max(0, TOTAL_ITERATIONS - current_iteration)
+            progress = round((current_iteration / TOTAL_ITERATIONS) * 100, 1)
+            has_profile = not profiles_df[profiles_df['preference_id'] == preference_id].empty
+
+            return jsonify({
+                'preference_id': preference_id,
+                'gender': preference['gender'],
+                'current_iteration': current_iteration,
+                'total_iterations': TOTAL_ITERATIONS,
+                'remaining_iterations': remaining,
+                'progress_percent': progress,
+                'completed': completed,
+                'profile_saved': has_profile,
+                # The next iteration a client should request, or None once done.
+                'next_iteration': None if completed else current_iteration + 1
+            })
+
+        except Exception as e:
+            return jsonify({'error': f'Failed to retrieve status: {str(e)}'}), 400
+
     # Health-check and Preference creation endpoints (as in original provided code):
     def generate_ai_id(access_id):
         return f"AI_{access_id}_{str(uuid.uuid4())[:8]}"
@@ -406,6 +462,55 @@ def create_app():
     @app.route('/api')
     def health_check():
         return jsonify({'status': 'ok'})
+
+    # Aggregate analytics across every session on this instance. Handy for a
+    # dashboard: how many quizzes were started, how many finished, the drop-off
+    # rate, and which styles rank first across saved profiles.
+    @app.route('/api/stats', methods=['GET'])
+    def get_stats():
+        try:
+            total_sessions = int(len(preferences_df))
+            if total_sessions:
+                completed_mask = preferences_df['completed'].apply(_as_bool)
+                completed_sessions = int(completed_mask.sum())
+                gender_counts = {
+                    str(g): int(c)
+                    for g, c in preferences_df['gender'].value_counts().items()
+                }
+            else:
+                completed_sessions = 0
+                gender_counts = {}
+
+            in_progress = total_sessions - completed_sessions
+            completion_rate = round((completed_sessions / total_sessions) * 100, 1) if total_sessions else 0.0
+
+            # Tally which style landed as the #1 result across saved profiles.
+            top_style_counts = defaultdict(int)
+            for raw in profiles_df.get('top_styles', []):
+                try:
+                    styles = raw if isinstance(raw, dict) else json.loads(raw)
+                except (json.JSONDecodeError, TypeError):
+                    continue
+                if styles:
+                    leader = max(styles.items(), key=lambda kv: kv[1])[0]
+                    top_style_counts[leader] += 1
+
+            leading_styles = dict(
+                sorted(top_style_counts.items(), key=lambda kv: kv[1], reverse=True)
+            )
+
+            return jsonify({
+                'total_sessions': total_sessions,
+                'completed_sessions': completed_sessions,
+                'in_progress_sessions': in_progress,
+                'completion_rate_percent': completion_rate,
+                'sessions_by_gender': gender_counts,
+                'saved_profiles': int(len(profiles_df)),
+                'leading_styles': leading_styles
+            })
+
+        except Exception as e:
+            return jsonify({'error': f'Failed to compute stats: {str(e)}'}), 400
 
     @app.route('/api/preference', methods=['POST'])
     def create_preference():
