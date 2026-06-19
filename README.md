@@ -146,6 +146,23 @@ python test_api.py            # drives a whole session against a running server
 
 ---
 
+## Automated tests ✅
+
+A fast, network-free [`pytest`](https://docs.pytest.org) suite lives in [`tests/`](./tests).
+It covers the scoring math, image selection, result normalisation, S3 key parsing, and the
+JSON API end to end — the S3 layer is stubbed, so nothing reaches out to the network.
+
+```bash
+pip install -r requirements-dev.txt
+pytest                        # runs the tests/ suite
+```
+
+The manual scripts at the repo root (`test.py`, `test1.py`, `test_api.py`) are integration
+walkthroughs that expect a running server or optional ML dependencies; `pytest` is scoped to
+`tests/` (see `pytest.ini`) and does not collect them.
+
+---
+
 ## Configuration cheatsheet
 
 Everything is env-driven (see `.env.example`):
