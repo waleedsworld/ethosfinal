@@ -99,6 +99,54 @@ AI-ID: AI_test_user_123_2d550589
 }
 ```
 
+### Session Status
+Check progress of a session without fetching another image. Useful for
+resuming an interrupted quiz or rendering a progress bar.
+
+```http
+GET /api/preference/{preference_id}/status
+```
+
+**Headers**
+```
+AI-ID: AI_test_user_123_2d550589
+```
+
+**Response** `200 OK`
+```json
+{
+    "preference_id": "550e8400-e29b-41d4-a716-446655440000",
+    "gender": "women",
+    "current_iteration": 12,
+    "total_iterations": 30,
+    "remaining_iterations": 18,
+    "progress_percent": 40.0,
+    "completed": false,
+    "profile_saved": false,
+    "next_iteration": 13
+}
+```
+
+### Aggregate Stats
+Instance-wide analytics across all sessions. No authentication required.
+
+```http
+GET /api/stats
+```
+
+**Response** `200 OK`
+```json
+{
+    "total_sessions": 42,
+    "completed_sessions": 30,
+    "in_progress_sessions": 12,
+    "completion_rate_percent": 71.4,
+    "sessions_by_gender": {"women": 25, "men": 17},
+    "saved_profiles": 28,
+    "leading_styles": {"classic": 11, "street": 9, "modern": 8}
+}
+```
+
 ### Save Profile
 Save completed preference profile.
 
