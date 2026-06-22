@@ -19,6 +19,8 @@ preference drifts over time. A *swipe-to-vibe* recommendation API for wardrobes.
 
 <sub>The animation above is a placeholder. Drop a real screen capture at <code>assets/demo.gif</code> to replace it.</sub>
 
+**Live demo — deploying soon.** Ethos is a backend service (not a static site), so the demo will be a hosted API endpoint rather than a page you click.
+
 </div>
 
 ---
